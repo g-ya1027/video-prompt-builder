@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>動画プロンプト構築（Muse向け・試作）</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">▤</span> 動画プロンプト構築 <span class="badge">Muse向け・日本語</span></div>
+  <div class="samples" id="sampleBar">
+    <span class="muted">初期サンプル</span>
+  </div>
+  <div class="top-actions">
+    <button id="btnSaveJson" class="btn">JSON保存</button>
+    <label class="btn">JSON読込<input type="file" id="fileJson" accept="application/json,.json" hidden></label>
+    <span id="saveState" class="muted small">自動保存：—</span>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- 左：作品設定 -->
+  <section class="col left" aria-label="作品設定">
+    <h2 class="col-title"><span class="ico">⚙</span> 作品設定</h2>
+    <div class="tabs" id="leftTabs">
+      <button data-tab="plan" class="active">企画</button>
+      <button data-tab="images">画像</button>
+      <button data-tab="direction">演出</button>
+      <button data-tab="music">音楽・文字</button>
+    </div>
+
+    <div class="tabpane" data-pane="plan">
+      <label class="field">作品名<input id="f_title" type="text"></label>
+      <div class="row3">
+        <label class="field">画面比率
+          <select id="f_aspect"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>3:4</option></select>
+        </label>
+        <label class="field">FPS
+          <select id="f_fps"><option value="24">24</option><option value="30">30</option></select>
+        </label>
+        <label class="field">BPM<input id="f_bpm" type="number" min="0" step="1" placeholder="未設定"></label>
+      </div>
+      <div class="field">
+        <span class="lbl">尺プリセット</span>
+        <div class="presets" id="presets">
+          <button data-sec="15">15秒</button><button data-sec="20">20秒</button><button data-sec="30">30秒</button><button data-sec="60">60秒</button>
+          <label class="custom">任意 <input id="f_duration" type="number" min="1" step="0.5"> 秒</label>
+        </div>
+      </div>
+      <label class="field">画風・トーン<textarea id="f_style" rows="3"></textarea></label>
+      <label class="field">映像のテーマと感情の変化<textarea id="f_theme" rows="3"></textarea></label>
+      <div class="row2">
+        <label class="field">冒頭の表情<input id="f_openExpr" type="text"></label>
+        <label class="field">最後の表情<input id="f_closeExpr" type="text"></label>
+      </div>
+      <div class="row2">
+        <label class="field">結び（空欄なら自動）<input id="f_ending" type="text" placeholder="例：最後の表情を最後の9フレーム残す。"></label>
+        <label class="field">最後に残すフレーム数<input id="f_holdFrames" type="number" min="0" step="1"></label>
+      </div>
+
+      <div class="subhead"><span>キャラ設定</span><button id="btnAddChar" class="btn small">＋ キャラを追加</button></div>
+      <div id="charList"></div>
+
+      <div class="subhead"><span>参照画像</span><span class="muted small">外部送信なし</span></div>
+      <div id="dropZone" class="drop">
+        <input type="file" id="fileImg" accept="image/png,image/jpeg,image/webp" multiple hidden>
+        <button id="btnAddImg" class="btn">画像を追加・ドロップ</button>
+        <p class="muted small">PNG / JPG / WebP。ブラウザ内でプレビューするだけで、どこにも送りません。</p>
+      </div>
+      <div id="imgList" class="imglist"></div>
+
+      <label class="field">全カット共通指示<textarea id="f_common" rows="3"></textarea></label>
+    </div>
+
+    <div class="tabpane hidden" data-pane="images">
+      <p class="muted small">画像ごとの用途とメモを指定します。出力では「画像1＝用途 ／ メモ」の形になります。JSONには画像そのものを含めず、ファイル名とメモだけ保存します。</p>
+      <div id="imgDetail"></div>
+    </div>
+
+    <div class="tabpane hidden" data-pane="direction">
+      <label class="field">画風・トーン<textarea id="f_style2" rows="3"></textarea></label>
+      <label class="field">全カット共通指示<textarea id="f_common2" rows="4"></textarea></label>
+      <label class="field">結び<textarea id="f_ending2" rows="2"></textarea></label>
+    </div>
+
+    <div class="tabpane hidden" data-pane="music">
+      <label class="field">BPM<input id="f_bpm2" type="number" min="0" step="1" placeholder="未設定"></label>
+      <p class="muted small">BPMを入れると、各カットの拍数を表示し、「拍に合わせる」が使えます。歌詞や画面の文字は、この試作では扱いません（歌詞表示は後の編集で入れる前提です）。</p>
+      <div id="beatInfo" class="muted small"></div>
+    </div>
+  </section>
+
+  <!-- 中央 -->
+  <section class="col center" aria-label="プレビューとカット編集">
+    <div class="preview-head">
+      <span id="pvTitle" class="pv-title">CUT —</span>
+      <span id="pvTime" class="muted"></span>
+    </div>
+    <div class="preview" id="preview">
+      <img id="pvImg" alt="参照画像プレビュー" hidden>
+      <div id="pvEmpty" class="pv-empty">参照画像がありません<br><span class="small">左の「参照画像」から追加できます</span></div>
+      <span class="pv-tag" id="pvTag"></span>
+    </div>
+    <div class="preview-foot muted small"><span id="pvCaption">参照プレビュー ／ 静止画</span><span id="pvImgCount"></span></div>
+
+    <div class="panel timeline-panel">
+      <div class="panel-head">
+        <h3>▦ タイムライン <span id="tlSummary" class="muted"></span></h3>
+        <div class="panel-actions">
+          <button id="btnFit" class="btn small">尺を合わせる</button>
+          <button id="btnSnap" class="btn small">拍に合わせる</button>
+          <button id="btnAddCut" class="btn small">＋ 追加</button>
+        </div>
+      </div>
+      <div id="timeline" class="timeline"></div>
+      <div class="tl-foot">
+        <div class="stats">
+          <span id="stTotal"></span><span id="stFrames"></span><span id="stBpm"></span>
+        </div>
+        <div class="tl-actions">
+          <button id="btnLeft" class="icon" title="前へ移動">‹</button>
+          <button id="btnRight" class="icon" title="後ろへ移動">›</button>
+          <button id="btnDup" class="icon" title="複製">⧉</button>
+          <button id="btnDel" class="icon" title="削除">🗑</button>
+          <button id="btnUndo" class="icon" title="元に戻す">↶ 戻す</button>
+        </div>
+      </div>
+      <ul id="checks" class="checks"></ul>
+    </div>
+
+    <div class="panel">
+      <div class="tabs" id="cutTabs">
+        <button data-tab="acting" class="active">芝居・画角</button>
+        <button data-tab="sound">演出・音</button>
+        <button data-tab="length">尺・固定</button>
+      </div>
+      <div class="tabpane" data-cutpane="acting">
+        <label class="field">カット名<input id="c_name" type="text"></label>
+        <label class="field">表情の変化<textarea id="c_expression" rows="2"></textarea></label>
+        <label class="field">人物の動き・見せ場<textarea id="c_motion" rows="2"></textarea></label>
+        <label class="field">カメラの経路・止め方<textarea id="c_camera" rows="2"></textarea></label>
+        <label class="field">画角<input id="c_shot" type="text"></label>
+      </div>
+      <div class="tabpane hidden" data-cutpane="sound">
+        <label class="field">演出<textarea id="c_direction" rows="3"></textarea></label>
+        <label class="field">効果音・環境音<textarea id="c_sound" rows="2"></textarea></label>
+      </div>
+      <div class="tabpane hidden" data-cutpane="length">
+        <div class="row2">
+          <label class="field">このカットの尺（秒）<input id="c_duration" type="number" min="0" step="0.125"></label>
+          <label class="field">開始〜終了<input id="c_range" type="text" readonly></label>
+        </div>
+        <label class="field">このカットで出すキャラの目印<input id="c_marker" type="text" placeholder="外見・衣装の固定文と同じ言葉で"></label>
+      </div>
+    </div>
+  </section>
+
+  <!-- 右 -->
+  <section class="col right" aria-label="AIディレクターと原稿">
+    <div class="panel">
+      <div class="panel-head"><h2 class="col-title"><span class="ico">✦</span> AIディレクター</h2><span class="muted small">ルールベース・外部送信なし</span></div>
+      <p class="muted small">定型ボタンは、この画面の中だけで設定を書き換えます。細かい修正は、下の依頼文をコピーして手持ちのAIに貼り付けてください。</p>
+      <div class="assist" id="assist">
+        <button data-act="calmExpr" class="chip">選択カットの表情を控えめに</button>
+        <button data-act="closeCam" class="chip">選択カットのカメラを寄りに</button>
+        <button data-act="pullCam" class="chip">選択カットのカメラを引きに</button>
+        <button data-act="stillCam" class="chip">選択カットのカメラを固定に</button>
+        <button data-act="smallMotion" class="chip">選択カットの動きを小さく</button>
+        <button data-act="marker" class="chip">選択カットに外見の目印を入れる</button>
+        <button data-act="allMarker" class="chip">全カットに外見の目印を入れる</button>
+        <button data-act="fit" class="chip">合計尺を全体尺に合わせる</button>
+        <button data-act="snap" class="chip">カット境界を拍に合わせる</button>
+      </div>
+      <div id="assistMsg" class="muted small"></div>
+      <label class="field">修正したい内容（自然文）
+        <textarea id="instruction" rows="3" placeholder="例：後半だけ表情を落ち着かせる。カット3の目線は残して"></textarea>
+      </label>
+      <button id="btnReq" class="btn primary wide">修正依頼文を作る</button>
+      <textarea id="reqText" class="mono" rows="8" readonly placeholder="ここに、外部AIへ渡す修正依頼文が出ます"></textarea>
+      <button id="btnCopyReq" class="btn wide">修正依頼文をコピー</button>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2 class="col-title">Muse 原稿</h2><span id="charCount" class="muted small">0 文字</span></div>
+      <div class="tabs" id="draftTabs">
+        <button data-mode="auto" class="active">自動下書き</button>
+        <button data-mode="manual">編集・AI原稿</button>
+      </div>
+      <p id="draftNote" class="muted small">設定に連動した下書きです。AI実行はしません。</p>
+      <textarea id="draft" class="mono draft" spellcheck="false" readonly></textarea>
+      <div class="draft-actions">
+        <button id="btnEdit" class="btn">下書きを編集</button>
+        <button id="btnTxt" class="btn">TXT</button>
+        <button id="btnCopy" class="btn primary">原稿をコピー</button>
+      </div>
+      <div id="toast" class="toast" role="status"></div>
+    </div>
+  </section>
+</main>
+
+<script src="core.js"></script>
+<script src="samples.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
